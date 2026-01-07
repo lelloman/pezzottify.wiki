@@ -4,13 +4,47 @@ The Pezzottify API is a REST API over HTTP with WebSocket support for real-time 
 
 ## Authentication
 
-All API requests require authentication via OIDC tokens. Tokens are sent in the `Authorization` header as Bearer tokens:
+The API supports two authentication methods:
+
+### 1. OIDC (OpenID Connect) - Primary
+
+Used by web and mobile applications. Tokens are sent in the `Authorization` header:
 
 ```
 Authorization: Bearer <id_token>
 ```
 
-WebSocket connections use session cookies for authentication.
+### 2. Password-Based Auth - Simple
+
+For environments without OIDC. Get a token via the challenge flow:
+
+```
+X-Auth-Token: <auth_token>
+```
+
+Or via Authorization header:
+```
+Authorization: Bearer <auth_token>
+```
+
+### Challenge Flow (Password Auth)
+
+```bash
+# Step 1: Get challenge (salt, etc.)
+GET /v1/auth/challenge
+
+# Step 2: Submit password response
+POST /v1/auth/challenge
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "response": "base64-encoded-argon2-response"
+}
+
+# Response includes auth token:
+# {"token": "auth-token-value", "expires_in": 86400}
+```
 
 ## Rate Limiting
 
@@ -33,8 +67,8 @@ Static content (images, audio) uses HTTP caching. The cache duration is configur
 | GET | `/v1/auth/session` | Get current session info | Yes |
 | POST | `/v1/auth/login` | Initiate OIDC login flow | No |
 | GET | `/v1/auth/logout` | Log out current session | Yes |
-| GET | `/v1/auth/challenge` | Get auth challenge | Yes |
-| POST | `/v1/auth/challenge` | Submit auth challenge response | Yes |
+| GET | `/v1/auth/challenge` | Get auth challenge (password auth) | No |
+| POST | `/v1/auth/challenge` | Submit password response | No |
 
 ### Content (`/v1/content/*`)
 
@@ -81,6 +115,8 @@ Static content (images, audio) uses HTTP caching. The cache duration is configur
 | POST | `/v1/admin/users` | Create user | ManagePermissions |
 | GET | `/v1/admin/users/{handle}` | Get user by handle | ManagePermissions |
 | DELETE | `/v1/admin/users/{handle}` | Delete user | ManagePermissions |
+| PUT | `/v1/admin/users/{handle}/password` | Set user password | ManagePermissions |
+| DELETE | `/v1/admin/users/{handle}/password` | Delete user password | ManagePermissions |
 | GET | `/v1/admin/roles` | List all roles | ManagePermissions |
 | POST | `/v1/admin/roles` | Create role | ManagePermissions |
 | PUT | `/v1/admin/roles/{name}` | Update role | ManagePermissions |
@@ -141,7 +177,7 @@ Static content (images, audio) uses HTTP caching. The cache duration is configur
 
 Connect via WebSocket for real-time sync events.
 
-**Authentication**: Session cookie (HTTP-only)
+**Authentication**: Session cookie (HTTP-only) or auth token in query param: `?token=<auth_token>`
 
 **Message Types**:
 
@@ -235,9 +271,16 @@ Errors return standard HTTP status codes with JSON body:
 const ws = new WebSocket('wss://your-server/v1/ws');
 ```
 
+For password auth, include token in query string:
+```javascript
+const ws = new WebSocket('wss://your-server/v1/ws?token=<auth_token>');
+```
+
 ### Authentication
 
-WebSocket connections authenticate via the session cookie set during OIDC login.
+WebSocket connections authenticate via:
+1. Session cookie (set during OIDC login), OR
+2. Auth token in query parameter (?token=<auth_token>)
 
 ### Message Format
 
